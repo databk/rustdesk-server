@@ -175,7 +175,7 @@ impl RendezvousServer {
     }
 
     #[inline]
-    async fn handle_listener_inner(
+    pub(super) async fn handle_listener_inner(
         &mut self,
         stream: TcpStream,
         mut addr: SocketAddr,
@@ -183,6 +183,8 @@ impl RendezvousServer {
         ws: bool,
     ) -> ResultType<()> {
         let mut sink;
+        let mut punch_sink: Option<PunchSink> = None;
+        let mut punch_abort: Option<watch::Receiver<bool>> = None;
         if ws {
             use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
             let forwarded_ip_cell: std::sync::Arc<std::sync::Mutex<Option<String>>> =
@@ -237,6 +239,7 @@ impl RendezvousServer {
             loop {
                 let res = tokio::select! {
                     res = b.next() => res,
+                    _ = Self::wait_punch_abort(&mut punch_abort) => break,
                     _ = heartbeat.tick() => {
                         if last_recv.elapsed() > IDLE_TIMEOUT {
                             break;
@@ -260,7 +263,16 @@ impl RendezvousServer {
                         }
                         Self::note_registration(&bytes, &mut registered_id);
                         if !self
-                            .handle_tcp(&bytes, &mut sink, addr, key, ws, forwarded_ip.as_deref())
+                            .handle_tcp(
+                                &bytes,
+                                &mut sink,
+                                &mut punch_sink,
+                                &mut punch_abort,
+                                addr,
+                                key,
+                                ws,
+                                forwarded_ip.as_deref(),
+                            )
                             .await
                         {
                             break;
@@ -307,9 +319,19 @@ impl RendezvousServer {
             if let Some(bytes) = first_msg {
                 if !bytes.is_empty() {
                     if !self
-                        .handle_tcp(&bytes, &mut sink, addr, key, ws, None)
+                        .handle_tcp(
+                            &bytes,
+                            &mut sink,
+                            &mut punch_sink,
+                            &mut punch_abort,
+                            addr,
+                            key,
+                            ws,
+                            None,
+                        )
                         .await
                     {
+                        self.remove_tcp_punch(addr, &punch_sink).await;
                         return Ok(());
                     }
                 }
@@ -324,6 +346,7 @@ impl RendezvousServer {
             loop {
                 let res = tokio::select! {
                     res = b.next() => res,
+                    _ = Self::wait_punch_abort(&mut punch_abort) => break,
                     _ = heartbeat.tick() => {
                         if last_recv.elapsed() > IDLE_TIMEOUT {
                             break;
@@ -356,16 +379,23 @@ impl RendezvousServer {
 
                 Self::note_registration(&bytes, &mut registered_id);
                 if !self
-                    .handle_tcp(&bytes, &mut sink, addr, key, ws, None)
+                    .handle_tcp(
+                        &bytes,
+                        &mut sink,
+                        &mut punch_sink,
+                        &mut punch_abort,
+                        addr,
+                        key,
+                        ws,
+                        None,
+                    )
                     .await
                 {
                     break;
                 }
             }
         }
-        if sink.is_none() {
-            self.tcp_punch.lock().await.remove(&try_into_v4(addr));
-        }
+        self.remove_tcp_punch(addr, &punch_sink).await;
         // Clean up ws_map on WS connection close
         if ws {
             self.ws_map.lock().await.remove(&try_into_v4(addr));
@@ -375,6 +405,17 @@ impl RendezvousServer {
         }
         log::debug!("Tcp connection from {:?} closed", addr);
         Ok(())
+    }
+
+    // Resolves immediately once send_to_punch_sink_with_timeout signals closure
+    // (including when signaled before entering select!).
+    async fn wait_punch_abort(rx: &mut Option<watch::Receiver<bool>>) {
+        match rx {
+            Some(rx) => {
+                let _ = rx.changed().await;
+            }
+            None => std::future::pending().await,
+        }
     }
 
     // Sends an empty keep-alive message. After a successful RegisterPk the sink
