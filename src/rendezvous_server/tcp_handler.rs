@@ -18,6 +18,8 @@ impl RendezvousServer {
         &mut self,
         bytes: &[u8],
         sink: &mut Option<Sink>,
+        punch_sink: &mut Option<PunchSink>,
+        punch_abort: &mut Option<watch::Receiver<bool>>,
         addr: SocketAddr,
         key: &str,
         ws: bool,
@@ -48,17 +50,15 @@ impl RendezvousServer {
             match msg_in.union {
                 Some(rendezvous_message::Union::PunchHoleRequest(ph)) => {
                     // there maybe several attempt, so sink can be none
-                    if let Some(sink) = sink.take() {
-                        self.tcp_punch.lock().await.insert(try_into_v4(addr), sink);
-                    }
+                    self.register_tcp_punch(addr, sink, punch_sink, punch_abort)
+                        .await;
                     allow_err!(self.handle_tcp_punch_hole_request(addr, ph, key, ws).await);
                     return true;
                 }
                 Some(rendezvous_message::Union::RequestRelay(mut rf)) => {
                     // there maybe several attempt, so sink can be none
-                    if let Some(sink) = sink.take() {
-                        self.tcp_punch.lock().await.insert(try_into_v4(addr), sink);
-                    }
+                    self.register_tcp_punch(addr, sink, punch_sink, punch_abort)
+                        .await;
                     if let Some(peer) = self.pm.get_in_memory(&rf.id).await {
                         if crate::management::is_banned(&rf.id, &peer.read().await.info.ip) {
                             return false;
@@ -86,6 +86,7 @@ impl RendezvousServer {
                     return true;
                 }
                 Some(rendezvous_message::Union::RelayResponse(mut rr)) => {
+                    let keep_open = sink.is_none() || !rr.webrtc_sdp_answer.is_empty();
                     let addr_b = AddrMangle::decode(&rr.socket_addr);
                     rr.socket_addr = Default::default();
                     let id = rr.id();
@@ -104,9 +105,12 @@ impl RendezvousServer {
                     }
                     msg_out.set_relay_response(rr);
                     allow_err!(self.send_to_tcp_sync(msg_out, addr_b).await);
+                    return keep_open;
                 }
                 Some(rendezvous_message::Union::PunchHoleSent(phs)) => {
+                    let keep_open = sink.is_none() || !phs.webrtc_sdp_answer.is_empty();
                     allow_err!(self.handle_hole_sent(phs, addr, None).await);
+                    return keep_open;
                 }
                 Some(rendezvous_message::Union::LocalAddr(la)) => {
                     allow_err!(self.handle_local_addr(la, addr, None).await);
@@ -337,19 +341,36 @@ impl RendezvousServer {
     /// stripped before forwarding so neither peer learns the other's address
     /// from this hop; only `session_key` and `candidate` are delivered.
     #[inline]
-    async fn handle_ice_candidate(&mut self, ice: IceCandidate) {
-        let target_addr = if !ice.socket_addr.is_empty() {
-            Some(AddrMangle::decode(&ice.socket_addr))
+    async fn handle_ice_candidate(&self, ice: IceCandidate) {
+        if ice.session_key.is_empty() || ice.candidate.is_empty() {
+            return;
+        }
+        // Initiators always open PunchHoleRequest over TCP/WS (never UDP), so
+        // answerer candidates addressed via `socket_addr` must only target live
+        // TCP/WS sinks (including `tcp_punch`) and drop if already closed.
+        let (target_addr, allow_udp_fallback) = if !ice.socket_addr.is_empty() {
+            (AddrMangle::decode(&ice.socket_addr), false)
         } else if !ice.id.is_empty() {
-            if let Some(peer) = self.pm.get_in_memory(&ice.id).await {
-                Some(peer.read().await.socket_addr)
-            } else {
-                None
+            let Some(peer) = self.pm.get_in_memory(&ice.id).await else {
+                return;
+            };
+            let (peer_addr, peer_ip, expired) = {
+                let peer = peer.read().await;
+                (
+                    peer.socket_addr,
+                    peer.info.ip.clone(),
+                    peer.last_reg_time.elapsed().as_millis() as i64 >= REG_TIMEOUT,
+                )
+            };
+            if expired
+                || peer_addr.port() == 0
+                || peer_addr.ip().is_unspecified()
+                || crate::management::is_banned(&ice.id, &peer_ip)
+            {
+                return;
             }
+            (peer_addr, true)
         } else {
-            None
-        };
-        let Some(target_addr) = target_addr else {
             return;
         };
         if crate::management::is_banned("", &try_into_v4(target_addr).ip().to_string()) {
@@ -364,19 +385,13 @@ impl RendezvousServer {
             });
             m
         };
-        let addr_v4 = try_into_v4(target_addr);
-        let sink_arc = self.ws_map.lock().await.get(&addr_v4).cloned();
-        if let Some(sink_arc) = sink_arc {
-            let mut ws_sink = sink_arc.lock().await;
-            Self::send_to_sink(&mut *ws_sink, msg_out).await;
+        if let Some(sink_arc) = self.lookup_registered_sink(target_addr).await {
+            let mut sink = sink_arc.lock().await;
+            Self::send_to_sink(&mut *sink, msg_out).await;
+        } else if !allow_udp_fallback {
+            self.send_to_punch_sink(target_addr, msg_out).await;
         } else {
-            let sink_arc = self.tcp_map.lock().await.get(&addr_v4).cloned();
-            if let Some(sink_arc) = sink_arc {
-                let mut tcp_sink = sink_arc.lock().await;
-                Self::send_to_sink(&mut *tcp_sink, msg_out).await;
-            } else {
-                self.tx.send(Data::Msg(msg_out.into(), target_addr)).ok();
-            }
+            self.tx.send(Data::Msg(msg_out.into(), target_addr)).ok();
         }
     }
 }

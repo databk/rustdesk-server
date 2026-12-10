@@ -7,6 +7,8 @@ mod relay;
 mod server;
 mod sink;
 mod tcp_handler;
+#[cfg(test)]
+mod tests;
 mod udp_handler;
 
 use crate::peer::*;
@@ -18,7 +20,7 @@ use hbb_common::{
     tokio::{
         self,
         net::TcpStream,
-        sync::{mpsc, Mutex},
+        sync::{mpsc, watch, Mutex},
     },
     tokio_util::codec::Framed,
 };
@@ -39,6 +41,9 @@ pub(crate) const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::
 // Close a TCP/WS rendezvous connection after this long without any message.
 pub(crate) const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 pub(crate) const CHECK_RELAY_TIMEOUT: u64 = 3_000;
+// Bound writes to unregistered initiator sockets well below REG_TIMEOUT so a
+// stalled receiver cannot block an answerer's listener loop.
+pub(crate) const PUNCH_WRITE_TIMEOUT: u64 = 5_000;
 pub(crate) const PUNCH_REQ_DEDUPE_SEC: u64 = 60;
 
 pub(crate) static ROTATION_RELAY_SERVER: AtomicUsize = AtomicUsize::new(0);
@@ -65,6 +70,13 @@ pub(crate) struct TcpSink {
     pub(crate) inner: TcpStreamSink,
     pub(crate) encrypt: Option<Encrypt>,
 }
+
+pub(crate) struct PunchEntry {
+    pub(crate) sink: Mutex<Option<Sink>>,
+    pub(crate) abort: watch::Sender<bool>,
+}
+
+pub(crate) type PunchSink = Arc<PunchEntry>;
 
 pub(crate) enum Sink {
     TcpStream(TcpSink),
@@ -97,7 +109,7 @@ pub(crate) struct Inner {
 
 #[derive(Clone)]
 pub struct RendezvousServer {
-    pub(crate) tcp_punch: Arc<Mutex<HashMap<SocketAddr, Sink>>>,
+    pub(crate) tcp_punch: Arc<Mutex<HashMap<SocketAddr, PunchSink>>>,
     pub(crate) pm: PeerMap,
     pub(crate) tx: Sender,
     pub(crate) relay_servers: Arc<RelayServers>,
@@ -114,18 +126,4 @@ pub(crate) enum LoopFailure {
     Listener2,
     Listener,
     ConsoleListener,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[hbb_common::tokio::test]
-    async fn udp_listener_uses_bind_address() {
-        let bind_addr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
-        let socket = helper::create_udp_listener(Some(bind_addr), 0, 0)
-            .await
-            .unwrap();
-        assert_eq!(socket.local_addr().unwrap().ip(), bind_addr);
-    }
 }
