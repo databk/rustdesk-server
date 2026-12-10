@@ -1,3 +1,18 @@
+# [1.2.0](https://github.com/databk/rustdesk-server/compare/1.1.1...1.2.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **hbbs:** retain tcp_punch sinks for WebRTC trickle ICE forwarding ([#82](https://github.com/databk/rustdesk-server/issues/82)) ([81940ae](https://github.com/databk/rustdesk-server/commit/81940ae52df22d2ddb242aca59ae753d3430c59e))
+
+
+### Features
+
+* **relay-control:** heartbeat stats, command acks, reconnect event replay ([#77](https://github.com/databk/rustdesk-server/issues/77)) ([68719cc](https://github.com/databk/rustdesk-server/commit/68719ccdc9677414441594da3785e79ce63e0dcd)), closes [#76](https://github.com/databk/rustdesk-server/issues/76) [#1](https://github.com/databk/rustdesk-server/issues/1) [#9](https://github.com/databk/rustdesk-server/issues/9) [#15](https://github.com/databk/rustdesk-server/issues/15) [#76](https://github.com/databk/rustdesk-server/issues/76)
+* **relay-control:** switch control channel from JSON to protobuf ([#78](https://github.com/databk/rustdesk-server/issues/78)) ([793c2f2](https://github.com/databk/rustdesk-server/commit/793c2f2786d1fbd4cb9cb36826e347b880ce267c)), closes [#76](https://github.com/databk/rustdesk-server/issues/76)
+
+
+
 ## [1.1.1](https://github.com/databk/rustdesk-server/compare/1.1.0...1.1.1) (2026-10-25)
 
 
