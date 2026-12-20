@@ -60,12 +60,6 @@ cd rustdesk-server
 cargo build --release
 ```
 
-Pass `--features vendored-openssl` to build and statically link OpenSSL from
-source, for example when producing static binaries for musl targets. Without
-that feature the system OpenSSL is used. The checked-in `sqlx-data.json`
-allows build environments without a database to compile with
-`SQLX_OFFLINE=true`.
-
 The binaries appear in `target/release`. To build the optional Windows desktop app, build the `ui` workspace separately.
 
 ## Other ways to deploy

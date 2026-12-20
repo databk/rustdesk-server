@@ -31,7 +31,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  SQLX_OFFLINE: "true"
   LATEST_TAG: latest
   GHCR_IMAGE: ghcr.io/databk/rustdesk-server-s6
   GHCR_IMAGE_CLASSIC: ghcr.io/databk/rustdesk-server
@@ -234,42 +233,6 @@ jobs:
             ui\SignOutput\rustdesk-utils.exe
             ui\SignOutput\RustDeskServer.Setup.exe
           if-no-files-found: error
-
-  # source tarball with submodules for distribution packagers
-  source:
-    name: Source archive
-    needs: prepare
-    if: needs.prepare.outputs.skipped == 'false'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.source_commit }}
-          submodules: recursive
-
-      - name: Create source archive
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          set -eu
-          git submodule status --recursive
-          mkdir -p "dist/rustdesk-server-${VERSION}"
-          git archive HEAD | tar -x -C "dist/rustdesk-server-${VERSION}"
-          rm -rf "dist/rustdesk-server-${VERSION}/libs/hbb_common"
-          mkdir -p "dist/rustdesk-server-${VERSION}/libs/hbb_common"
-          git -C libs/hbb_common archive HEAD | tar -x -C "dist/rustdesk-server-${VERSION}/libs/hbb_common"
-          tar -C dist -czf "dist/rustdesk-server-${VERSION}-src.tar.gz" "rustdesk-server-${VERSION}"
-
-      - name: Upload source archive to Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.prepare.outputs.version }}
-          name: ${{ needs.prepare.outputs.version }}
-          body: ${{ needs.prepare.outputs.changelog }}
-          draft: false
-          prerelease: ${{ contains(needs.prepare.outputs.version, '-') }}
-          files: dist/rustdesk-server-${{ needs.prepare.outputs.version }}-src.tar.gz
 
   # github release with all binaries
   release:
