@@ -6,11 +6,6 @@ edition = "2021"
 build = "build.rs"
 default-run = "hbbs"
 
-[features]
-# Statically build OpenSSL from source. Used for standalone static releases;
-# distributions such as OpenWrt link against the system OpenSSL instead.
-vendored-openssl = ["dep:openssl-sys", "openssl-sys/vendored"]
-
 [[bin]]
 name = "hbbr"
 path = "src/hbbr.rs"
@@ -35,7 +30,7 @@ mac_address = "1.1.5"
 whoami = "1.2"
 base64 = "0.13"
 axum = { version = "0.5", features = ["headers", "ws"] }
-sqlx = { version = "0.6", features = [ "runtime-tokio-rustls", "sqlite", "macros", "chrono", "json", "offline" ] }
+sqlx = { version = "0.6", features = [ "runtime-tokio-rustls", "sqlite", "macros", "chrono", "json" ] }
 deadpool = "0.8"
 async-trait = "0.1"
 async-speed-limit = { git = "https://github.com/open-trade/async-speed-limit" }
@@ -58,7 +53,9 @@ local-ip-address = "0.5.1"
 dns-lookup = "1.0.8"
 ping = "0.4.0"
 flate2 = "1.0"
-openssl-sys = { version = "0.9", optional = true }
+# Statically build OpenSSL from source (vendored) so cross-compilation to musl
+# targets does not require a system OpenSSL in the cross container.
+openssl-sys = { version = "0.9", features = ["vendored"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 # https://github.com/rustdesk/rustdesk-server-pro/issues/189, using native-tls for better tls support
@@ -69,6 +66,7 @@ reqwest = { git = "https://github.com/rustdesk-org/reqwest", features = ["blocki
 
 [build-dependencies]
 hbb_common = { path = "libs/hbb_common" }
+openssl-sys = { version = "0.9", features = ["vendored"] }
 
 [dev-dependencies]
 hyper = "0.14"
