@@ -1,3 +1,17 @@
+# [1.3.0](https://github.com/databk/rustdesk-server/compare/1.2.0...1.3.0) (2026-12-20)
+
+
+### Features
+
+* **build:** support downstream packaging with offline builds ([#85](https://github.com/databk/rustdesk-server/issues/85)) ([863462b](https://github.com/databk/rustdesk-server/commit/863462b74d5f4cf9750b574b7873cc01401653ab))
+
+
+### Reverts
+
+* Revert "build: support downstream packaging with offline builds (#83)" (#84) ([775259f](https://github.com/databk/rustdesk-server/commit/775259fcbf24e8c45f00dd64cb30d18184e6965b)), closes [#83](https://github.com/databk/rustdesk-server/issues/83) [#84](https://github.com/databk/rustdesk-server/issues/84)
+
+
+
 # [1.2.0](https://github.com/databk/rustdesk-server/compare/1.1.1...1.2.0) (2026-12-10)
 
 
@@ -50,30 +64,6 @@
 ### Bug Fixes
 
 * **rendezvous:** preserve peer port and handle WS heartbeat behind reverse proxy ([#27](https://github.com/databk/rustdesk-server/issues/27)) ([5da9290](https://github.com/databk/rustdesk-server/commit/5da9290c6c278573b59b1880bdc6fb4c7db90379)), closes [#26](https://github.com/databk/rustdesk-server/issues/26)
-
-
-
-# [1.0.0](https://github.com/databk/rustdesk-server/compare/3b386b6b5486ed54a09994d1025ed8478127b029...1.0.0) (2026-06-12)
-
-
-### Bug Fixes
-
-* 127.0.0.1 is not loopback ([#515](https://github.com/databk/rustdesk-server/issues/515)) ([621da3c](https://github.com/databk/rustdesk-server/commit/621da3c8fe5d874d6516d191a267db5f1993e9b2))
-* correct secure_tcp handshake and fallback to plain mode ([#8](https://github.com/databk/rustdesk-server/issues/8)) ([2258f2b](https://github.com/databk/rustdesk-server/commit/2258f2b0d5d183c512d7b8d8466842eda160d8a2))
-* differentiate secure_tcp fallback logging by message type ([#10](https://github.com/databk/rustdesk-server/issues/10)) ([ed47401](https://github.com/databk/rustdesk-server/commit/ed4740111c6c68d47fff86783c978b8a7d12c462))
-* **security:** update mio from 0.8.5 to 0.8.11 ([#633](https://github.com/databk/rustdesk-server/issues/633)) ([815c728](https://github.com/databk/rustdesk-server/commit/815c728837b8a091c9feeeabb423d543be3a7f8d))
-
-
-### Features
-
-* enable full peer registration and reachability over WebSocket ([#3](https://github.com/databk/rustdesk-server/issues/3)) ([54d0884](https://github.com/databk/rustdesk-server/commit/54d08849704d519de733a7724d3cd475d7aa4339))
-* Publish container images to GitHub ghcr.io ([#473](https://github.com/databk/rustdesk-server/issues/473)) ([3b386b6](https://github.com/databk/rustdesk-server/commit/3b386b6b5486ed54a09994d1025ed8478127b029))
-* support client disable-udp mode on server side ([#6](https://github.com/databk/rustdesk-server/issues/6)) ([96b2404](https://github.com/databk/rustdesk-server/commit/96b24047c5420ca0abe23270400928a86f26e950))
-
-
-### Reverts
-
-* Revert "chore(deps): update Cargo.lock (#11)" (#21) ([72b0de9](https://github.com/databk/rustdesk-server/commit/72b0de9a9640522546ea847de17e6472ebd0f891)), closes [#11](https://github.com/databk/rustdesk-server/issues/11) [#21](https://github.com/databk/rustdesk-server/issues/21)
 
 
 
